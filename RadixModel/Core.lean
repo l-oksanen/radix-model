@@ -6,34 +6,31 @@ namespace RadixModel
 
 /-! ### Exponent selection -/
 
+namespace ExpSelection
+
 /--
 A valid exponent selection satisfies a growth bound for large values
 and stays constant for small values.
 -/
-class ValidExpSelection (esel : ℤ → ℤ) : Prop where
+class Valid (esel : ℤ → ℤ) : Prop where
   large_bound (k : ℤ) (h : esel k < k) : esel (k + 1) ≤ k
   small_stable (k : ℤ) (h : k ≤ esel k) :
     esel (esel k + 1) ≤ esel k
     ∧ ∀ l : ℤ, l ≤ esel k → esel l = esel k
 
-
-/-! ### Radix representations -/
-
-/-- A radix representation with value `coefficient * β ^ exponent`. -/
-structure RadixRep (β : Radix) where
-  coefficient : ℤ
-  exponent : ℤ
-
-namespace RadixRep
-
-/-- The value of a radix representation -/
-noncomputable def value {β : Radix} (x : RadixRep β) : ℝ :=
-  x.coefficient * β ^ x.exponent
-
 /-- The magnitude of `x` in radix `β` as characterized by
 `magnitude_iff` and `magnitude_zero` -/
 noncomputable def magnitude (β : Radix) (x : ℝ) : ℤ :=
   Int.log β |x| + 1
+
+/--
+The target exponent for `x`, selected by applying `esel` to the
+magnitude of `x` in radix `β`.
+-/
+noncomputable def target (β : Radix) (esel : ℤ → ℤ)
+  (x : ℝ) : ℤ
+:=
+  esel (magnitude β x)
 
 /--
 The magnitude of nonzero `x` is the integer `k` satisfying
@@ -60,15 +57,22 @@ lemma even_magnitude (β : Radix)
   intro x
   simp [magnitude]
 
+end ExpSelection
+open ExpSelection
 
-/--
-Select the exponent for `x` by applying `esel` to the magnitude of `x`
-in radix `β`.
--/
-noncomputable def selectExp (β : Radix) (esel : ℤ → ℤ)
-  (x : ℝ) : ℤ
-:=
-  esel (magnitude β x)
+
+/-! ### Radix representations -/
+
+/-- A radix representation with value `coefficient * β ^ exponent`. -/
+structure RadixRep (β : Radix) where
+  coefficient : ℤ
+  exponent : ℤ
+
+namespace RadixRep
+
+/-- The value of a radix representation -/
+noncomputable def value {β : Radix} (x : RadixRep β) : ℝ :=
+  x.coefficient * β ^ x.exponent
 
 /--
 The unrounded coefficient of `x` in radix `β`.
@@ -78,7 +82,7 @@ The exponent is selected using `esel`.
 noncomputable def rawCoeff (β : Radix) (esel : ℤ → ℤ)
   (x : ℝ) : ℝ
 :=
-  let e := selectExp β esel x
+  let e := target β esel x
   x * β ^ (-e)
 
 /--
@@ -91,7 +95,7 @@ noncomputable def mkRounded {β : Radix} (esel : ℤ → ℤ) (rnd : ℝ → ℤ
   (x : ℝ) : RadixRep β
 where
   coefficient := rnd (rawCoeff β esel x)
-  exponent := selectExp β esel x
+  exponent := target β esel x
 
 end RadixRep
 open RadixRep
@@ -110,57 +114,89 @@ noncomputable def round (β : Radix) (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
 :=
   (mkRounded (β := β) esel rnd x).value
 
+/--
+Floor of `x` in radix `β`.
+
+The exponent is selected using `esel`.
+-/
+noncomputable def floor (β : Radix) (esel : ℤ → ℤ)
+  (x : ℝ) : ℝ
+:= round β esel ZRound.floor x
+
+/--
+Ceil of `x` in radix `β`.
+
+The exponent is selected using `esel`.
+-/
+noncomputable def ceil (β : Radix) (esel : ℤ → ℤ)
+  (x : ℝ) : ℝ
+:= round β esel ZRound.ceil x
+
+/--
+Truncation toward zero of `x` in radix `β`.
+
+The exponent is selected using `esel`.
+-/
+noncomputable def truncate (β : Radix) (esel : ℤ → ℤ)
+  (x : ℝ) : ℝ
+:= round β esel ZRound.truncate x
+
+
+namespace Round
+
 /-- Zero rounds to zero. -/
 @[simp]
-lemma round_zero (β : Radix) (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
-  [hrnd : ValidRounding rnd]
+lemma map_zero (β : Radix) (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
+  [hrnd : ZRound.Faithful rnd]
   : round β esel rnd 0 = 0
 := by
-  simp [round, value, mkRounded, rawCoeff, selectExp]
+  simp [round, value, mkRounded, rawCoeff, target]
 
 /-- Rounding by truncation toward zero is an odd function. -/
-lemma odd_round_truncate (β : Radix) (esel : ℤ → ℤ)
-  : Function.Odd (round β esel rndTruncate)
+lemma odd_truncate (β : Radix) (esel : ℤ → ℤ)
+  : Function.Odd (round β esel ZRound.truncate)
 := by
-  simp [Function.Odd, round, value, mkRounded, rawCoeff, selectExp]
+  simp [Function.Odd, round, value, mkRounded, rawCoeff, target]
   intro x
-  have (y : ℝ) := odd_rndTruncate y
+  have (y : ℝ) := ZRound.odd_truncate y
   simp [even_magnitude β x, this]
 
 /-- Rounding produces rounding using floor or ceil. -/
-lemma round_floor_or_ceil (β : Radix) (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
-  [hrnd : ValidRounding rnd]
+lemma floor_or_ceil (β : Radix) (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
+  [hrnd : ZRound.Faithful rnd]
   (x : ℝ)
-  : round β esel rnd x = round β esel rndFloor x
-    ∨ round β esel rnd x = round β esel rndCeil x
+  : round β esel rnd x = floor β esel x
+    ∨ round β esel rnd x = ceil β esel x
 := by
-  simp [round, value, mkRounded]
-  grind [rnd_eq_floor_or_ceil rnd]
+  simp [floor, ceil, round, value, mkRounded]
+  grind [hrnd.nearest]
 
 /--
 Rounding of a negative using floor produces the negative of rounding
 using ceil.
 -/
-lemma round_floor_neg (β : Radix) (esel : ℤ → ℤ) (x : ℝ)
-  : round β esel rndFloor (-x) = -round β esel rndCeil x
+lemma floor_neg (β : Radix) (esel : ℤ → ℤ) (x : ℝ)
+  : floor β esel (-x) = -ceil β esel x
 := by
   simp [
-    round, value, mkRounded, rawCoeff, selectExp, even_magnitude β x,
-    Int.floor_neg
+    floor, ceil, round, value, mkRounded, rawCoeff, target,
+    even_magnitude β x, Int.floor_neg
   ]
 
 /--
 Rounding of a negative using ceil produces the negative of rounding
 using floor.
 -/
-lemma round_ceil_neg (β : Radix) (esel : ℤ → ℤ) (x : ℝ)
-  : round β esel rndCeil (-x) = -round β esel rndFloor x
+lemma ceil_neg (β : Radix) (esel : ℤ → ℤ) (x : ℝ)
+  : ceil β esel (-x) = -floor β esel x
 := by
   simp [
-    round, value, mkRounded, rawCoeff, selectExp, even_magnitude β x,
-    Int.ceil_neg
+    floor, ceil, round, value, mkRounded, rawCoeff, target,
+    even_magnitude β x, Int.ceil_neg
   ]
 
+end Round
+open Round
 
 /-! ### Representable reals -/
 
@@ -169,7 +205,7 @@ A real number `x` is representable in radix `β` for exponent selection
 `esel` if rounding by truncation toward zero preserves it.
 -/
 def Representable (β : Radix) (esel : ℤ → ℤ) (x : ℝ) : Prop :=
-  round β esel rndTruncate x = x
+  round β esel ZRound.truncate x = x
 
 /--
 Representable is an even predicate.
@@ -177,7 +213,7 @@ Representable is an even predicate.
 lemma even_representable (β : Radix) (esel : ℤ → ℤ) (x : ℝ)
   (hx : Representable β esel (-x)) : Representable β esel x
 := by
-  simp [Representable, odd_round_truncate β esel x] at *
+  simp [Representable, odd_truncate β esel x] at *
   assumption
 
 
@@ -192,7 +228,9 @@ abbrev RepresentableReal (β : Radix) (esel : ℤ → ℤ) :=
 lemma representable_zero {β : Radix} (esel : ℤ → ℤ)
   : Representable β esel 0
 := by
-  simp [Representable, round, mkRounded, value, rawCoeff, rndTruncate]
+  simp [
+    Representable, round, mkRounded, value, rawCoeff, ZRound.truncate
+  ]
 
 /--
 A radix power `β ^ e` is representable if the exponent selected at
@@ -202,11 +240,13 @@ lemma representable_radix_pow {β : Radix} {esel : ℤ → ℤ} {e : ℤ}
   (he : esel (e + 1) ≤ e)
   : Representable β esel ((β : ℝ) ^ e)
 := by
-  have : selectExp β esel (β ^ e) = esel (e + 1) := by
-    simp [selectExp]
+  have : target β esel (β ^ e) = esel (e + 1) := by
     have := magnitude_iff β (e + 1) (by grind : (β : ℝ) ^ e ≠ 0)
+    simp [target]
     grind
-  simp [Representable, round, mkRounded, value, rawCoeff, rndTruncate]
+  simp [
+    Representable, round, mkRounded, value, rawCoeff, ZRound.truncate
+  ]
   grind
 
 /--
@@ -216,10 +256,12 @@ exponent, or if the coefficient is zero.
 -/
 lemma RadixRep.value_representable {β : Radix} {esel : ℤ → ℤ}
   {x : RadixRep β}
-  (hx : selectExp β esel x.value ≤ x.exponent ∨ x.coefficient = 0)
+  (hx : target β esel x.value ≤ x.exponent ∨ x.coefficient = 0)
   : Representable β esel x.value
 := by
-  simp [Representable, round, mkRounded, value, rawCoeff, rndTruncate]
+  simp [
+    Representable, round, mkRounded, value, rawCoeff, ZRound.truncate
+  ]
   obtain h | h := hx
   · simp [value] at h
     grind
@@ -233,16 +275,16 @@ Theorem `representable_round` below says that rounding produces representable va
 -/
 
 lemma round_pos_large {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
-  [hexp : ValidExpSelection esel] [hrnd : ValidRounding rnd]
+  [hexp : Valid esel] [hrnd : ZRound.Faithful rnd]
   {x : ℝ} {k : ℤ}
   (hxl : β ^ (k - 1) ≤ x) (hxu : x < β ^ k)
   (hk : esel k < k)
   : let y := round β esel rnd x
   β ^ (k - 1) ≤ y ∧ y ≤ β ^ k
 := by
-  set e := selectExp β esel x with he
+  set e := target β esel x with he
   have : e < k := by
-    simp [he, selectExp]
+    simp [he, target]
     cases hexp
     have := magnitude_iff β k (by grind : x ≠ 0)
     grind
@@ -271,7 +313,7 @@ lemma round_pos_large {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
   have := Int.floor_le_ceil c
   have : ⌊c⌋ ≤ (⌈c⌉ : ℝ) := by exact_mod_cast this
 
-  have := rnd_eq_floor_or_ceil rnd c
+  have := hrnd.nearest c
 
   have := calc
     b ^ (k - 1)
@@ -289,16 +331,16 @@ lemma round_pos_large {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
   grind
 
 lemma round_pos_small {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
-  [hexp : ValidExpSelection esel] [hrnd : ValidRounding rnd]
+  [hexp : Valid esel] [hrnd : ZRound.Faithful rnd]
   {x : ℝ} {k : ℤ}
   (hl : β ^ (k - 1) ≤ x) (hu : x < β ^ k)
   (hk : k ≤ esel k)
   : let y := round β esel rnd x
   y = 0 ∨ y = β ^ (esel k)
 := by
-  set e := selectExp β esel x with he
+  set e := target β esel x with he
   have : e = esel k := by
-    simp [he, selectExp]
+    simp [he, target]
     cases hexp
     have := magnitude_iff β k (by grind : x ≠ 0)
     grind
@@ -319,7 +361,7 @@ lemma round_pos_small {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
   have : ⌈c⌉ = 1 := by
     simp [hc, rawCoeff, Int.ceil_eq_iff]
     grind
-  have := rnd_eq_floor_or_ceil rnd c
+  have := hrnd.nearest c
 
   simp [round, mkRounded, value]
   have : rnd c = 0 ∨ rnd c = 1 := by grind
@@ -332,7 +374,7 @@ lemma round_pos_small {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
       _ = b ^ (esel k) := by grind
 
 lemma representable_round_pos {β : Radix} (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
-  [hexp : ValidExpSelection esel] [hrnd : ValidRounding rnd]
+  [hexp : Valid esel] [hrnd : ZRound.Faithful rnd]
   {x : ℝ}
   (hx : 0 < x)
   : Representable β esel (round β esel rnd x)
@@ -362,21 +404,21 @@ lemma representable_round_pos {β : Radix} (esel : ℤ → ℤ) (rnd : ℝ → �
         grind
       cases hexp
       apply (mkRounded esel rnd x).value_representable
-      simp [hy, round, value, mkRounded, selectExp] at this ⊢
+      simp [hy, round, value, mkRounded, target] at this ⊢
       grind
 
 
 /-- Rounding produces representable values. -/
 theorem representable_round {β : Radix} (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
-  [hexp : ValidExpSelection esel] [hrnd : ValidRounding rnd]
+  [hexp : Valid esel] [hrnd : ZRound.Faithful rnd]
   (x : ℝ)
   : Representable β esel (round β esel rnd x)
 := by
   obtain h | h | h := lt_trichotomy x 0
   · apply even_representable
-    obtain h | h := round_floor_or_ceil β esel rnd x
+    obtain h | h := floor_or_ceil β esel rnd x
     all_goals
-      simp [h, ←round_ceil_neg β esel x, ←round_floor_neg β esel x]
+      simp [h, ←ceil_neg β esel x, ←floor_neg β esel x]
       apply representable_round_pos
       grind
   · simp [h]

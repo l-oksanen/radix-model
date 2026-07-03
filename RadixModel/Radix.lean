@@ -107,7 +107,7 @@ lemma mul_pow_lt (β : Radix) (n : ℤ) {x y : ℝ}
 /-! ### Rounding -/
 
 lemma rnd_mul_pow (β : Radix) (rnd : ℝ → ℤ)
-  [hrnd : ValidRounding rnd]
+  [hrnd : ZRound.Faithful rnd]
   (c : ℤ) {n : ℤ}
   (hn : 0 ≤ n)
   : rnd (c * (β : ℝ) ^ n) = c * (β : ℝ) ^ n
@@ -125,7 +125,7 @@ lemma floor_mul_pow (β : Radix) {n : ℤ} (c : ℤ)
   (hn : 0 ≤ n)
   : ⌊c * (β : ℝ) ^ n⌋ = c * (β : ℝ) ^ n
 := by
-  exact rnd_mul_pow β rndFloor c hn
+  exact rnd_mul_pow β ZRound.floor c hn
 
 @[grind =]
 lemma floor_pow (β : Radix) {n : ℤ}
@@ -139,7 +139,7 @@ lemma ceil_mul_pow (β : Radix) {n : ℤ} (c : ℤ)
   (hn : 0 ≤ n)
   : ⌈c * (β : ℝ) ^ n⌉ = c * (β : ℝ) ^ n
 := by
-  exact rnd_mul_pow β rndCeil c hn
+  exact rnd_mul_pow β ZRound.ceil c hn
 
 @[grind =]
 lemma ceil_pow (β : Radix) {n : ℤ}
@@ -150,7 +150,7 @@ lemma ceil_pow (β : Radix) {n : ℤ}
 
 
 lemma rnd_mul_pow_conj_small (β : Radix) (rnd : ℝ → ℤ)
-  [hrnd : ValidRounding rnd]
+  [hrnd : ZRound.Faithful rnd]
   (c : ℤ) {n e : ℤ}
   (hn : e ≤ n)
   : rnd (c * (β : ℝ) ^ n * ((β : ℝ) ^ e)⁻¹) * (β : ℝ) ^ e
@@ -171,7 +171,7 @@ lemma floor_mul_pow_conj_small (β : Radix) (c : ℤ) {n e : ℤ}
   : ⌊c * (β : ℝ) ^ n * ((β : ℝ) ^ e)⁻¹⌋ * (β : ℝ) ^ e
     = c * (β : ℝ) ^ n
 := by
-  exact rnd_mul_pow_conj_small β rndFloor c hn
+  exact rnd_mul_pow_conj_small β ZRound.floor c hn
 
 @[grind =]
 lemma floor_pow_conj_small (β : Radix) {n e : ℤ}
@@ -187,7 +187,7 @@ lemma ceil_mul_pow_conj_small (β : Radix) {n e : ℤ}
   : ⌈c * (β : ℝ) ^ n * ((β : ℝ) ^ e)⁻¹⌉ * (β : ℝ) ^ e
     = c * (β : ℝ) ^ n
 := by
-  exact rnd_mul_pow_conj_small β rndCeil c hn
+  exact rnd_mul_pow_conj_small β ZRound.ceil c hn
 
 @[grind =]
 lemma ceil_pow_conj_small (β : Radix) {n e : ℤ}
