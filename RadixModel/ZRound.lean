@@ -6,21 +6,21 @@ namespace RadixModel.ZRound
 class Faithful (rnd : ℝ → ℤ) : Prop where
   floor_or_ceil (x : ℝ) : rnd x = ⌊x⌋ ∨ rnd x = ⌈x⌉
 
-/-- A rounding function is monotone if it satisfies two properties. -/
-class Monotone (rnd : ℝ → ℤ) : Prop where
-  id (x : ℤ): rnd x = x
-  monotone {x y : ℝ} (h : x ≤ y) : rnd x ≤ rnd y
+/-- A faithful monotone rounding function is monotonic. -/
+class Monotonic (rnd : ℝ → ℤ) : Prop extends Faithful rnd where
+  mono : Monotone rnd
 
-/-- Any valid rounding function is faithful. -/
-instance faithfulMonotone (rnd : ℝ → ℤ) [hrnd : Monotone rnd]
-  : Faithful rnd
-  where
+theorem Monotonic.of_map_int (rnd : ℝ → ℤ)
+  (hmap : ∀ x : ℤ, rnd x = x) (hmono : Monotone rnd)
+  : Monotonic rnd
+where
   floor_or_ceil (x : ℝ) := by
-    cases hrnd
+    simp [Monotone] at hmono
     have := Int.floor_le x
     have := Int.le_ceil x
     have := Int.ceil_le_floor_add_one x
     grind
+  mono := hmono
 
 /-- Rouding preserves an integer. -/
 lemma map_int (rnd : ℝ → ℤ) (x : ℤ) [hrnd : Faithful rnd]
@@ -44,27 +44,32 @@ lemma map_zero (rnd : ℝ → ℤ) [hrnd : Faithful rnd]
 /-- Round to floor. -/
 noncomputable abbrev floor (x : ℝ) : ℤ := ⌊x⌋
 
-instance validFloor : Monotone floor where
-  id := by simp
-  monotone := Int.floor_le_floor
+instance : Monotonic floor
+:= by
+  apply Monotonic.of_map_int
+  · simp
+  · apply Int.floor_le_floor
 
 
 /-- Round to ceil. -/
 noncomputable abbrev ceil (x : ℝ) : ℤ := ⌈x⌉
 
-instance validCeil : Monotone ceil where
-  id := by simp
-  monotone := Int.ceil_le_ceil
+instance : Monotonic ceil
+:= by
+  apply Monotonic.of_map_int
+  · simp
+  · apply Int.ceil_le_ceil
 
 
 /-- Round by truncation toward zero. -/
 noncomputable def truncate (x : ℝ) : ℤ :=
   if x < 0 then ⌈x⌉ else ⌊x⌋
 
-instance validTruncate : Monotone truncate where
-  id := by simp [truncate]
-  monotone := by
-    intro x y h
+instance : Monotonic truncate
+:= by
+  apply Monotonic.of_map_int
+  · simp [truncate]
+  · intro x y h
     have (x : ℝ) (hx : (0 : ℤ) ≤ x) : 0 ≤ ⌊x⌋ := Int.le_floor.mpr hx
     have (x : ℝ) (hx : x ≤ (0 : ℤ)) : ⌈x⌉ ≤ 0 := Int.ceil_le.mpr hx
     have := Int.floor_le_floor h
@@ -83,10 +88,11 @@ noncomputable def nearest (x : ℝ) :=
 @[grind =]
 lemma fract_eq (x : ℝ) : Int.fract x = x - ⌊x⌋ := by simp
 
-instance validNearest : Monotone nearest where
-  id := by simp [nearest]
-  monotone := by
-    intro x y h
+instance : Monotonic nearest
+:= by
+  apply Monotonic.of_map_int
+  · simp [nearest]
+  · intro x y h
     have := Int.floor_le_floor h
     simp [nearest]
     grind

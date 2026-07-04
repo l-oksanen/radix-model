@@ -1,5 +1,5 @@
 import Mathlib
-import RadixModel.Round
+import RadixModel.ZRound
 
 namespace RadixModel
 

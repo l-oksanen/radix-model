@@ -13,10 +13,10 @@ A valid exponent selection satisfies a growth bound for large values
 and stays constant for small values.
 -/
 class Valid (esel : ℤ → ℤ) : Prop where
-  large_bound (k : ℤ) (h : esel k < k) : esel (k + 1) ≤ k
-  small_stable (k : ℤ) (h : k ≤ esel k) :
-    esel (esel k + 1) ≤ esel k
-    ∧ ∀ l : ℤ, l ≤ esel k → esel l = esel k
+  large_step (k : ℤ) (h : esel k < k) : esel (k + 1) ≤ k
+  small_step (k : ℤ) (h : k ≤ esel k) : esel (esel k + 1) ≤ esel k
+  small_plateau (k l : ℤ) (hk : k ≤ esel k) (hl : l ≤ esel k) :
+    esel l = esel k
 
 /-- The magnitude of `x` in radix `β` as characterized by
 `magnitude_iff` and `magnitude_zero` -/
@@ -273,19 +273,19 @@ lemma Representation.value_representable {β : Radix} {esel : ℤ → ℤ}
   · simp [h]
 
 
-/-! ### Rounding produces and preserves representable values
+/-! ### Rounding on raw coefficient
 
 Theorems `map_representable` and `representable` say that rounding
 preserves and produces representable values, respectively. The proof
 of latter uses a number of auxiliary lemmas.
 -/
 
-namespace ZRound
+namespace Round
 
 /-- Rounding preserves representable values. -/
 theorem map_representable {β : Radix} {esel : ℤ → ℤ}
   (rnd : ℝ → ℤ)
-  [hesel : Valid esel] [hrnd : ZRound.Faithful rnd]
+  [hrnd : ZRound.Faithful rnd]
   (x : RepresentableReal β esel)
   : round β esel rnd x = x
 := by
@@ -294,7 +294,7 @@ theorem map_representable {β : Radix} {esel : ℤ → ℤ}
   grind [ZRound.map_int]
 
 
-lemma pos_large {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
+private lemma pos_large {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
   [hesel : Valid esel] [hrnd : ZRound.Faithful rnd]
   {x : ℝ} {k : ℤ}
   (hxl : β ^ (k - 1) ≤ x) (hxu : x < β ^ k)
@@ -350,7 +350,7 @@ lemma pos_large {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
   simp [round, mkRounded, value]
   grind
 
-lemma pos_small {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
+private lemma pos_small {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
   [hesel : Valid esel] [hrnd : ZRound.Faithful rnd]
   {x : ℝ} {k : ℤ}
   (hl : β ^ (k - 1) ≤ x) (hu : x < β ^ k)
@@ -393,7 +393,8 @@ lemma pos_small {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
       _ = 1 * b ^ e := by simp [h]
       _ = b ^ (esel k) := by grind
 
-lemma representable_pos {β : Radix} (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
+private lemma representable_pos {β : Radix} (esel : ℤ → ℤ)
+  (rnd : ℝ → ℤ)
   [hesel : Valid esel] [hrnd : ZRound.Faithful rnd]
   {x : ℝ}
   (hx : 0 < x)
@@ -446,12 +447,8 @@ theorem representable (β : Radix) (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
   . apply representable_pos
     assumption
 
-end ZRound
-
 
 /-! ### Faithful rounding abstraction -/
-
-namespace Round
 
 /--
 Rounding is faithful if it fixes representable and produces floor or
@@ -465,12 +462,15 @@ class Faithful (β : Radix) (esel : ℤ → ℤ)
 
 /-- Faithful rounding in `ℤ` yields faithful rounding. -/
 instance (β : Radix) (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
-  [hesel : Valid esel] [hrnd : ZRound.Faithful rnd]
+  [hrnd : ZRound.Faithful rnd]
   : Faithful β esel (round β esel rnd)
   where
   floor_or_ceil (x : ℝ) := by
     simp [floor, ceil, round, value, mkRounded]
     grind [hrnd.floor_or_ceil]
+
+
+namespace Faithful
 
 /-- Rounding produces representable values. -/
 theorem representable (β : Radix) (esel : ℤ → ℤ) (round : ℝ → ℝ)
@@ -482,11 +482,11 @@ theorem representable (β : Radix) (esel : ℤ → ℤ) (round : ℝ → ℝ)
   obtain h | h := this
   all_goals
     simp [h]
-    apply ZRound.representable
+    apply Round.representable
 
 /-- Rounding preserves representable values. -/
-theorem map_representable (β : Radix) (esel : ℤ → ℤ) (round : ℝ → ℝ)
-  [hesel : Valid esel] [hround : Faithful β esel round]
+theorem map_representable {β : Radix} {esel : ℤ → ℤ} (round : ℝ → ℝ)
+  [hround : Faithful β esel round]
   (x : RepresentableReal β esel)
   : round x = x
 := by
@@ -494,6 +494,7 @@ theorem map_representable (β : Radix) (esel : ℤ → ℤ) (round : ℝ → ℝ
   obtain h | h := this
   all_goals
     simp [h]
-    apply ZRound.map_representable
+    apply Round.map_representable
 
+end Faithful
 end Round
