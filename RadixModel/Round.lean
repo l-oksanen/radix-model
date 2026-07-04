@@ -2,34 +2,40 @@ import Mathlib
 
 namespace RadixModel.ZRound
 
-/-- A rounding function is faithful if it satisfies two properties. -/
+/-- A rounding function is faithful if it floors or ceils. -/
 class Faithful (rnd : ℝ → ℤ) : Prop where
-  id (x : ℤ): rnd x = x
-  nearest (x : ℝ) : rnd x = ⌊x⌋ ∨ rnd x = ⌈x⌉
+  floor_or_ceil (x : ℝ) : rnd x = ⌊x⌋ ∨ rnd x = ⌈x⌉
 
-/-- A rounding function is valid if it satisfies two properties. -/
-class Valid (rnd : ℝ → ℤ) : Prop where
+/-- A rounding function is monotone if it satisfies two properties. -/
+class Monotone (rnd : ℝ → ℤ) : Prop where
   id (x : ℤ): rnd x = x
   monotone {x y : ℝ} (h : x ≤ y) : rnd x ≤ rnd y
 
 /-- Any valid rounding function is faithful. -/
-instance faithfulValid (rnd : ℝ → ℤ) [hrnd : Valid rnd]
+instance faithfulMonotone (rnd : ℝ → ℤ) [hrnd : Monotone rnd]
   : Faithful rnd
   where
-  id := hrnd.id
-  nearest (x : ℝ) := by
+  floor_or_ceil (x : ℝ) := by
     cases hrnd
     have := Int.floor_le x
     have := Int.le_ceil x
     have := Int.ceil_le_floor_add_one x
     grind
 
+/-- Rouding preserves an integer. -/
+lemma map_int (rnd : ℝ → ℤ) (x : ℤ) [hrnd : Faithful rnd]
+  : rnd x = x
+:= by
+  have := hrnd.floor_or_ceil x
+  obtain h | h := this
+  all_goals simp [h]
+
 /-- Zero rounds to zero. -/
 @[simp]
 lemma map_zero (rnd : ℝ → ℤ) [hrnd : Faithful rnd]
   : rnd 0 = 0
 := by
-  obtain h | h := hrnd.nearest 0
+  obtain h | h := hrnd.floor_or_ceil 0
   all_goals simp [h]
 
 
@@ -38,7 +44,7 @@ lemma map_zero (rnd : ℝ → ℤ) [hrnd : Faithful rnd]
 /-- Round to floor. -/
 noncomputable abbrev floor (x : ℝ) : ℤ := ⌊x⌋
 
-instance validFloor : Valid floor where
+instance validFloor : Monotone floor where
   id := by simp
   monotone := Int.floor_le_floor
 
@@ -46,7 +52,7 @@ instance validFloor : Valid floor where
 /-- Round to ceil. -/
 noncomputable abbrev ceil (x : ℝ) : ℤ := ⌈x⌉
 
-instance validCeil : Valid ceil where
+instance validCeil : Monotone ceil where
   id := by simp
   monotone := Int.ceil_le_ceil
 
@@ -55,7 +61,7 @@ instance validCeil : Valid ceil where
 noncomputable def truncate (x : ℝ) : ℤ :=
   if x < 0 then ⌈x⌉ else ⌊x⌋
 
-instance validTruncate : Valid truncate where
+instance validTruncate : Monotone truncate where
   id := by simp [truncate]
   monotone := by
     intro x y h
@@ -77,7 +83,7 @@ noncomputable def nearest (x : ℝ) :=
 @[grind =]
 lemma fract_eq (x : ℝ) : Int.fract x = x - ⌊x⌋ := by simp
 
-instance validNearest : Valid nearest where
+instance validNearest : Monotone nearest where
   id := by simp [nearest]
   monotone := by
     intro x y h

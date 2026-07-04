@@ -117,8 +117,7 @@ lemma rnd_mul_pow (β : Radix) (rnd : ℝ → ℤ)
     have : m = n := Int.toNat_of_nonneg (by grind)
     simp [←this]
   simp [this]
-  obtain ⟨h, _⟩ := hrnd
-  exact_mod_cast h (c * β ^ m)
+  exact_mod_cast ZRound.map_int rnd (c * β ^ m)
 
 @[grind =]
 lemma floor_mul_pow (β : Radix) {n : ℤ} (c : ℤ)

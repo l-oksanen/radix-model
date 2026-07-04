@@ -64,14 +64,14 @@ open ExpSelection
 /-! ### Radix representations -/
 
 /-- A radix representation with value `coefficient * β ^ exponent`. -/
-structure RadixRep (β : Radix) where
+structure Representation (β : Radix) where
   coefficient : ℤ
   exponent : ℤ
 
-namespace RadixRep
+namespace Representation
 
 /-- The value of a radix representation -/
-noncomputable def value {β : Radix} (x : RadixRep β) : ℝ :=
+noncomputable def value {β : Radix} (x : Representation β) : ℝ :=
   x.coefficient * β ^ x.exponent
 
 /--
@@ -92,13 +92,13 @@ The exponent is selected using `esel`, and the coefficient is rounded
 using `rnd`.
 -/
 noncomputable def mkRounded {β : Radix} (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
-  (x : ℝ) : RadixRep β
+  (x : ℝ) : Representation β
 where
   coefficient := rnd (rawCoeff β esel x)
   exponent := target β esel x
 
-end RadixRep
-open RadixRep
+end Representation
+open Representation
 
 
 /-! ### Rounding and its symmetries -/
@@ -169,7 +169,7 @@ lemma floor_or_ceil (β : Radix) (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
     ∨ round β esel rnd x = ceil β esel x
 := by
   simp [floor, ceil, round, value, mkRounded]
-  grind [hrnd.nearest]
+  grind [hrnd.floor_or_ceil]
 
 /--
 Rounding of a negative using floor produces the negative of rounding
@@ -208,24 +208,26 @@ def Representable (β : Radix) (esel : ℤ → ℤ) (x : ℝ) : Prop :=
   round β esel ZRound.truncate x = x
 
 /--
-Representable is an even predicate.
--/
-lemma even_representable (β : Radix) (esel : ℤ → ℤ) (x : ℝ)
-  (hx : Representable β esel (-x)) : Representable β esel x
-:= by
-  simp [Representable, odd_truncate β esel x] at *
-  assumption
-
-
-/--
 The subtype of reals representable in radix `β` for exponent selection
 `esel`.
 -/
 abbrev RepresentableReal (β : Radix) (esel : ℤ → ℤ) :=
   {x : ℝ // Representable β esel x}
 
+
+namespace Representable
+
+/--
+Representable is an even predicate.
+-/
+lemma even (β : Radix) (esel : ℤ → ℤ) (x : ℝ)
+  (hx : Representable β esel (-x)) : Representable β esel x
+:= by
+  simp [Representable, odd_truncate β esel x] at *
+  assumption
+
 /-- Zero is representable. -/
-lemma representable_zero {β : Radix} (esel : ℤ → ℤ)
+lemma zero {β : Radix} (esel : ℤ → ℤ)
   : Representable β esel 0
 := by
   simp [
@@ -236,7 +238,7 @@ lemma representable_zero {β : Radix} (esel : ℤ → ℤ)
 A radix power `β ^ e` is representable if the exponent selected at
 magnitude `e + 1` is at most `e`.
 -/
-lemma representable_radix_pow {β : Radix} {esel : ℤ → ℤ} {e : ℤ}
+lemma radix_pow {β : Radix} {esel : ℤ → ℤ} {e : ℤ}
   (he : esel (e + 1) ≤ e)
   : Representable β esel ((β : ℝ) ^ e)
 := by
@@ -249,13 +251,16 @@ lemma representable_radix_pow {β : Radix} {esel : ℤ → ℤ} {e : ℤ}
   ]
   grind
 
+end Representable
+
+
 /--
-The value of a radix representation is representable if the exponent
-selected for that value is no larger than the representation's
+The value of a radix representation is representable if the target
+exponent for that value is no larger than the representation's
 exponent, or if the coefficient is zero.
 -/
-lemma RadixRep.value_representable {β : Radix} {esel : ℤ → ℤ}
-  {x : RadixRep β}
+lemma Representation.value_representable {β : Radix} {esel : ℤ → ℤ}
+  {x : Representation β}
   (hx : target β esel x.value ≤ x.exponent ∨ x.coefficient = 0)
   : Representable β esel x.value
 := by
@@ -268,14 +273,29 @@ lemma RadixRep.value_representable {β : Radix} {esel : ℤ → ℤ}
   · simp [h]
 
 
-/-! ### Rounding produces representable values
+/-! ### Rounding produces and preserves representable values
 
-
-Theorem `representable_round` below says that rounding produces representable values. We first prove a number of auxiliary lemmas.
+Theorems `map_representable` and `representable` say that rounding
+preserves and produces representable values, respectively. The proof
+of latter uses a number of auxiliary lemmas.
 -/
 
-lemma round_pos_large {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
-  [hexp : Valid esel] [hrnd : ZRound.Faithful rnd]
+namespace ZRound
+
+/-- Rounding preserves representable values. -/
+theorem map_representable {β : Radix} {esel : ℤ → ℤ}
+  (rnd : ℝ → ℤ)
+  [hesel : Valid esel] [hrnd : ZRound.Faithful rnd]
+  (x : RepresentableReal β esel)
+  : round β esel rnd x = x
+:= by
+  have := x.prop
+  simp [Representable, round, mkRounded, value, rawCoeff] at *
+  grind [ZRound.map_int]
+
+
+lemma pos_large {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
+  [hesel : Valid esel] [hrnd : ZRound.Faithful rnd]
   {x : ℝ} {k : ℤ}
   (hxl : β ^ (k - 1) ≤ x) (hxu : x < β ^ k)
   (hk : esel k < k)
@@ -285,7 +305,7 @@ lemma round_pos_large {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
   set e := target β esel x with he
   have : e < k := by
     simp [he, target]
-    cases hexp
+    cases hesel
     have := magnitude_iff β k (by grind : x ≠ 0)
     grind
 
@@ -313,7 +333,7 @@ lemma round_pos_large {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
   have := Int.floor_le_ceil c
   have : ⌊c⌋ ≤ (⌈c⌉ : ℝ) := by exact_mod_cast this
 
-  have := hrnd.nearest c
+  have := hrnd.floor_or_ceil c
 
   have := calc
     b ^ (k - 1)
@@ -330,8 +350,8 @@ lemma round_pos_large {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
   simp [round, mkRounded, value]
   grind
 
-lemma round_pos_small {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
-  [hexp : Valid esel] [hrnd : ZRound.Faithful rnd]
+lemma pos_small {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
+  [hesel : Valid esel] [hrnd : ZRound.Faithful rnd]
   {x : ℝ} {k : ℤ}
   (hl : β ^ (k - 1) ≤ x) (hu : x < β ^ k)
   (hk : k ≤ esel k)
@@ -341,7 +361,7 @@ lemma round_pos_small {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
   set e := target β esel x with he
   have : e = esel k := by
     simp [he, target]
-    cases hexp
+    cases hesel
     have := magnitude_iff β k (by grind : x ≠ 0)
     grind
 
@@ -361,7 +381,7 @@ lemma round_pos_small {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
   have : ⌈c⌉ = 1 := by
     simp [hc, rawCoeff, Int.ceil_eq_iff]
     grind
-  have := hrnd.nearest c
+  have := hrnd.floor_or_ceil c
 
   simp [round, mkRounded, value]
   have : rnd c = 0 ∨ rnd c = 1 := by grind
@@ -373,8 +393,8 @@ lemma round_pos_small {β : Radix} {esel : ℤ → ℤ} (rnd : ℝ → ℤ)
       _ = 1 * b ^ e := by simp [h]
       _ = b ^ (esel k) := by grind
 
-lemma representable_round_pos {β : Radix} (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
-  [hexp : Valid esel] [hrnd : ZRound.Faithful rnd]
+lemma representable_pos {β : Radix} (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
+  [hesel : Valid esel] [hrnd : ZRound.Faithful rnd]
   {x : ℝ}
   (hx : 0 < x)
   : Representable β esel (round β esel rnd x)
@@ -384,44 +404,96 @@ lemma representable_round_pos {β : Radix} (esel : ℤ → ℤ) (rnd : ℝ → �
   have := magnitude_iff β k (by grind : x ≠ 0)
   by_cases esel k ≥ k
   · have : y = 0 ∨ y = β ^ (esel k) := by
-      apply round_pos_small <;> grind
+      apply pos_small <;> grind
     obtain h | h := this
     · simp [h]
-      apply representable_zero
+      apply Representable.zero
     · simp [h]
-      cases hexp
-      apply representable_radix_pow
+      cases hesel
+      apply Representable.radix_pow
       grind
   · by_cases h : y = β ^ k
     · simp [h]
-      cases hexp
-      apply representable_radix_pow
+      cases hesel
+      apply Representable.radix_pow
       grind
     · have : magnitude β y = k := by
         have : β ^ (k - 1) ≤ y ∧ y ≤ β ^ k := by
-          apply round_pos_large <;> grind
+          apply pos_large <;> grind
         have := magnitude_iff β k (by grind : y ≠ 0)
         grind
-      cases hexp
+      cases hesel
       apply (mkRounded esel rnd x).value_representable
       simp [hy, round, value, mkRounded, target] at this ⊢
       grind
 
 
 /-- Rounding produces representable values. -/
-theorem representable_round {β : Radix} (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
-  [hexp : Valid esel] [hrnd : ZRound.Faithful rnd]
+theorem representable (β : Radix) (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
+  [hesel : Valid esel] [hrnd : ZRound.Faithful rnd]
   (x : ℝ)
   : Representable β esel (round β esel rnd x)
 := by
   obtain h | h | h := lt_trichotomy x 0
-  · apply even_representable
+  · apply Representable.even
     obtain h | h := floor_or_ceil β esel rnd x
     all_goals
       simp [h, ←ceil_neg β esel x, ←floor_neg β esel x]
-      apply representable_round_pos
+      apply representable_pos
       grind
   · simp [h]
-    apply representable_zero
-  . apply representable_round_pos
+    apply Representable.zero
+  . apply representable_pos
     assumption
+
+end ZRound
+
+
+/-! ### Faithful rounding abstraction -/
+
+namespace Round
+
+/--
+Rounding is faithful if it fixes representable and produces floor or
+ceil.
+-/
+class Faithful (β : Radix) (esel : ℤ → ℤ)
+  (round : ℝ → ℝ) : Prop
+  where
+  floor_or_ceil (x : ℝ) :
+    round x = floor β esel x ∨ round x = ceil β esel x
+
+/-- Faithful rounding in `ℤ` yields faithful rounding. -/
+instance (β : Radix) (esel : ℤ → ℤ) (rnd : ℝ → ℤ)
+  [hesel : Valid esel] [hrnd : ZRound.Faithful rnd]
+  : Faithful β esel (round β esel rnd)
+  where
+  floor_or_ceil (x : ℝ) := by
+    simp [floor, ceil, round, value, mkRounded]
+    grind [hrnd.floor_or_ceil]
+
+/-- Rounding produces representable values. -/
+theorem representable (β : Radix) (esel : ℤ → ℤ) (round : ℝ → ℝ)
+  [hesel : Valid esel] [hround : Faithful β esel round]
+  (x : ℝ)
+  : Representable β esel (round x)
+:= by
+  have := hround.floor_or_ceil x
+  obtain h | h := this
+  all_goals
+    simp [h]
+    apply ZRound.representable
+
+/-- Rounding preserves representable values. -/
+theorem map_representable (β : Radix) (esel : ℤ → ℤ) (round : ℝ → ℝ)
+  [hesel : Valid esel] [hround : Faithful β esel round]
+  (x : RepresentableReal β esel)
+  : round x = x
+:= by
+  have := hround.floor_or_ceil x
+  obtain h | h := this
+  all_goals
+    simp [h]
+    apply ZRound.map_representable
+
+end Round
